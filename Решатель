@@ -1,0 +1,84 @@
+import streamlit as st
+import sympy as sp
+import requests
+import pandas as pd
+from datetime import datetime
+
+# Настройка сайта
+st.set_page_config(page_title="Photo Math AI", layout="wide")
+st.title("📸 Математический ИИ: Сфотографируй и реши!")
+
+# Инициализация истории в "папке" сессии
+if 'history' not in st.session_state:
+    st.session_state.history = []
+
+# --- ФУНКЦИЯ ЗРЕНИЯ (OCR) ---
+def solve_by_photo(image_file):
+    # Используем бесплатный API для распознавания текста
+    payload = {'apikey': 'helloworld', 'language': 'eng'}
+    r = requests.post('https://api.ocr.space/parse/image', files={'file': image_file}, data=payload)
+    result = r.json()
+    return result['ParsedResults'][0]['ParsedText']
+
+# --- ГЛАВНЫЙ ИНТЕРФЕЙС ---
+col1, col2 = st.columns([1, 1])
+
+with col1:
+    st.subheader("📥 Ввод задачи")
+    # КНОПКА КАМЕРЫ: работает на телефонах и ПК
+    img_file = st.camera_input("Сфотографируй задачу из учебника")
+    
+    # КНОПКА ЗАГРУЗКИ: если фото уже есть в галерее
+    up_file = st.file_uploader("Или выбери готовое фото", type=['jpg', 'png'])
+    
+    final_file = img_file if img_file else up_file
+
+with col2:
+    st.subheader("🧠 Решение")
+    if final_file:
+        with st.spinner('ИИ читает условие...'):
+            task_text = solve_by_photo(final_file)
+            st.info(f"Я увидел: {task_text}")
+            
+            # Решаем задачу (здесь подключается наш прошлый код со всеми способами)
+            try:
+                # Очистка текста для SymPy
+                clean_task = task_text.replace('^', '**').replace('=', '==').strip()
+                res = sp.sympify(clean_task)
+                
+                # Показываем результат
+                st.success(f"Ответ: {res}")
+                
+                # Сохраняем в историю
+                st.session_state.history.append({
+                    "Время": datetime.now().strftime("%H:%M"),
+                    "Дата": datetime.now().strftime("%Y-%m-%d"),
+                    "Задача": task_text,
+                    "Результат": str(res)
+                })
+            except:
+                st.error("Не удалось распознать математику. Попробуй сделать фото четче!")
+
+# --- БЛОК УПРАВЛЕНИЯ ПАПКОЙ (ИСТОРИЕЙ) ---
+st.divider()
+st.header("📂 Твоя папка проектов")
+
+if st.session_state.history:
+    df = pd.DataFrame(st.session_state.history)
+    
+    # Кнопки удаления
+    c1, c2 = st.columns(2)
+    with c1:
+        if st.button("🗑️ Удалить ВСЮ историю"):
+            st.session_state.history = []
+            st.rerun()
+    with c2:
+        selected_date = st.selectbox("Удалить за дату:", list(set(df['Дата'])))
+        if st.button(f"❌ Удалить за {selected_date}"):
+            st.session_state.history = [e for e in st.session_state.history if e['Дата'] != selected_date]
+            st.rerun()
+            
+    st.table(df)
+
+# ССЫЛКА ДЛЯ ДРУЗЕЙ
+st.sidebar.success("🔗 Твоя ссылка: [название].streamlit.app")
